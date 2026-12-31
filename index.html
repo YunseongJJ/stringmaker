@@ -24,7 +24,7 @@ const root=n=>48+n;
 async function load(){const M=await import('gt-vision.mjs'),r=await fetch('hand.bin');let b=await r.arrayBuffer();const u=new Uint8Array(b,0,2);if(u[0]==31&&u[1]==139)b=await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const js=await fetch('hand.js').then(r=>r.blob()),task=new Uint8Array(await(await fetch('hand.task')).arrayBuffer()),fs={wasmLoaderPath:URL.createObjectURL(new Blob([js],{type:'text/javascript'})),wasmBinaryPath:URL.createObjectURL(new Blob([b],{type:'application/wasm'}))},mk=d=>M.HandLandmarker.createFromOptions(fs,{baseOptions:{modelAssetBuffer:task.slice(),delegate:d},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.5,minTrackingConfidence:.3,minHandPresenceConfidence:.25});
   try{return await mk('GPU')}catch(e){console.warn(e);return mk('CPU')}}
-async function cam(){if(busy||camOn)return;busy=true;if(matchMedia('(pointer:coarse)').matches)document.documentElement.requestFullscreen?.({navigationUI:'hide'}).then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{});navigator.wakeLock?.request('screen').catch(()=>{});snd.start();$('msg').textContent='Starting camera…';$('go').disabled=true;try{const l=det?det:load();l.catch?.(()=>{});v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}},audio:false});await v.play();$('msg').textContent='Getting ready…';det=await l;try{det.detectForVideo(v,performance.now())}catch{}camOn=true;enter()}
+async function cam(){if(busy||camOn)return;busy=true;if(matchMedia('(pointer:coarse)').matches)document.documentElement.requestFullscreen?.({navigationUI:'hide'}).catch(()=>{});navigator.wakeLock?.request('screen').catch(()=>{});try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}snd.start();$('msg').textContent='Starting camera…';$('go').disabled=true;try{const l=det?det:load();l.catch?.(()=>{});v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}},audio:false});await v.play();wake();$('msg').textContent='Getting ready…';det=await l;try{det.detectForVideo(v,performance.now())}catch{}camOn=true;enter()}
   catch(e){console.warn(e);v.srcObject?.getTracks().forEach(t=>t.stop());v.srcObject=null;$('msg').textContent=e.name=='NotAllowedError'?'Camera is blocked. Allow it in the address bar, then try again.':e.name=='NotFoundError'?'No camera found.':'Something went wrong. Please try again.'}busy=false;$('go').disabled=false}
 function enter(){document.body.classList.add('on');v.classList.toggle('on',camOn);snd.start();const L=[];for(let n=0;n<12;n++)for(const m of voicing(n,1).notes)L.push(m);for(let n=0;n<12;n++)L.push(root(n));snd.warm([...new Set(L)]);ui()}
 function mode(m){mouse=null;rig.setMode(m);ui()}
@@ -350,4 +350,10 @@ function micOpt(){return{audio:{echoCancellation:!ear(),noiseSuppression:false,a
 
 // 녹화 기능은 뺐다(사용자 12/31: 컴퓨터 화면 녹화를 쓰기로). 옛 코드는 보관/24판-녹화있음. 소리 쪽 배열은 [Volume,Tone,Body,Drive,Reverb,(안 씀),Sustain]
 function sv(){const t=rig.tone;return[t[0],t[1],t[2],t[3],t[4],0,t[5]]}
+
+// 31판: 아이폰 사파리는 카메라 허락 창·전화·화면 꺼짐 뒤에 소리가 멈춘 채 남는다. 화면을 건드리거나 돌아올 때마다 다시 켠다
+var wk=null;function wake(){const a=snd.ac;if(!a)return;if(a.state!='running'){a.resume().catch(()=>{});wk=null;return}
+  // (GPT 279차) 사파리: running인데 시계가 멈춰 있는 경우가 있다 → 0.3초 넘게 그대로면 껐다 켠다
+  const n=performance.now();if(wk&&n-wk.n>300&&a.currentTime==wk.c)a.suspend().then(()=>a.resume()).catch(()=>{});wk={n,c:a.currentTime}}
+for(const e of['pointerdown','touchend','click','keydown'])addEventListener(e,wake,true);document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
 </script></body></html>
